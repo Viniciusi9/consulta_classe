@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consulta de Produtos</title>
+    <link href="https://jsdelivr.net" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(180deg, #08122a, #105eb0);
+            min-height: 100vh;
+            color: white;
+            display: flex;
+            align-items: center;
+        }
+        .card-custom { background-color: #0d2244; border: 1px solid #165eb0; }
+        .sugestao-btn {
+            background-color: #142e56;
+            color: white;
+            border: 1px solid #1c4175;
+            text-align: center;
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 4px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+        }
+        .sugestao-btn:hover { background-color: #1c4175; }
+        #area-sugestoes {
+            max-height: 180px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center text-center">
+            <div class="col-md-8 col-lg-6">
+
+                <h2 class="fw-bold mb-2">CONSULTA DE PRODUTOS</h2>
+                <p class="text-info mb-4" id="subtitulo">Digite o nome para ver sugestões ou informe o CPD.</p>
+
+                <!-- Formulário de Busca -->
+                <form method="GET" id="form-busca" class="mb-3">
+                    <input type="text" id="input-busca" name="busca" class="form-control form-control-lg text-center" placeholder="Pesquisar produto ou CPD" value="{{ termo_busca }}" autocomplete="off">
+                    <button type="submit" hidden></button> <!-- Permite dar Enter para buscar -->
+                </form>
+
+                <!-- Painel de Sugestões Dinâmicas (Idêntico ao Kivy) -->
+                <div id="area-sugestoes" class="d-none"></div>
+
+                <!-- Bloco de Resultados Centralizado -->
+                <div class="card card-custom p-4 rounded shadow-sm mb-4 d-flex flex-column align-items-center justify-content-center" style="min-height: 120px;">
+                    <div id="bloco-texto">
+                        {% if produto %}
+                            <h5 class="text-muted small text-uppercase mb-1">Produto:</h5>
+                            <h3 class="text-white fw-bold mb-3">{{ produto.nome|upper }}</h3>
+                            <h5 class="text-muted small text-uppercase mb-1">Classe:</h5>
+                            <h2 class="text-warning display-6 fw-bold m-0">{{ produto.classe }}</h2>
+                        {% elif erro %}
+                            <p class="text-danger fw-bold m-0">{{ erro }}</p>
+                        {% else %}
+                            <p class="text-secondary m-0" id="texto-padrao">Selecione uma sugestão para consultar o produto.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Botões de Controle Inferiores -->
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary btn-lg fw-bold" type="button" id="btn-pesquisar">PESQUISAR</button>
+                    <button class="btn btn-secondary btn-lg fw-bold" type="button" id="btn-nova" style="background-color: #105eb0; border: none;">NOVA CONSULTA</button>
+                    <button class="btn btn-danger btn-lg fw-bold" type="button" id="btn-sair" style="background-color: #062446; border: none;">SAIR</button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts de Controle de UX (JavaScript) -->
+    <script>
+        // Dados dos produtos injetados pelo Django de forma segura
+        const produtos = JSON.parse('{{ produtos_json|escapejs }}');
+
+        const inputBusca = document.getElementById('input-busca');
+        const areaSugestoes = document.getElementById('area-sugestoes');
+        const formBusca = document.getElementById('form-busca');
+        const btnPesquisar = document.getElementById('btn-pesquisar');
+        const btnNova = document.getElementById('btn-nova');
+        const btnSair = document.getElementById('btn-sair');
+
+        // 1. Escuta o teclado e gera sugestões em tempo real (Autocomplete do Kivy)
+        inputBusca.addEventListener('input', function() {
+            const termo = this.value.strip ? this.value.strip().lower() : this.value.trim().toLowerCase();
+            areaSugestoes.innerHTML = '';
+
+            // Se estiver vazio ou for número (CPD), esconde as sugestões
+            if (!termo || /^\d+$/.test(termo)) {
+                areaSugestoes.classList.add('d-none');
+                return;
+            }
+
+            // Filtra até 6 produtos correspondentes
+            const filtrados = produtos.filter(p => p.nome.toLowerCase().includes(termo)).slice(0, 6);
+
+            if (filtrados.length === 0) {
+                areaSugestoes.classList.add('d-none');
+                return;
+            }
+
+            // Renderiza os botões de sugestão idênticos aos do Kivy
+            filtrados.forEach(produto => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sugestao-btn';
+                btn.innerText = produto.nome;
+                btn.addEventListener('click', function() {
+                    inputBusca.value = produto.nome;
+                    areaSugestoes.classList.add('d-none');
+                    formBusca.submit(); // Dispara a busca ao clicar na sugestão
+                });
+                areaSugestoes.appendChild(btn);
+            });
+
+            areaSugestoes.classList.remove('d-none');
+        });
+
+        // 2. Botão Pesquisar executa o envio do formulário
+        btnPesquisar.addEventListener('click', function() {
+            formBusca.submit();
+        });
+
+        // 3. Botão Nova Consulta limpa todos os campos da tela
+        btnNova.addEventListener('click', function() {
+            window.location.href = window.location.pathname; // Recarrega a página limpa
+        });
+
+        // 4. Botão Sair fecha a aba atual do navegador
+        btnSair.addEventListener('click', function() {
+            window.close();
+            // Caso o navegador bloqueie o fechamento por segurança, limpa a tela como alternativa
+            document.body.innerHTML = '<div class="container text-center py-5"><h3>Sistema Encerrado com Sucesso.</h3><p class="text-muted">Pode fechar esta aba.</p></div>';
+        });
+    </script>
+</body>
+</html>
